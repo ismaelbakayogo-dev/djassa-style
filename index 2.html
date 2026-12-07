@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DJASSA STYLE – Les boutiques de mode au même endroit</title>
+<style>
+:root{--ink:#0f3d3a;--ac:#f2a900;--bg:#f3f6f5;--c:#fff;--t:#14211f;--m:#5d6c69;--l:#dbe4e2}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--c:#162221;--t:#eaf2f0;--m:#9db0ac;--l:#27403d;--ink:#0a2a28}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Avenir Next",system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+.logo{font-size:22px;font-weight:800;letter-spacing:.02em}.logo span{color:var(--ac);margin-left:6px;font-weight:600}
+nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px}
+nav button{white-space:nowrap;background:#ffffff1f;color:#fff}
+main{max-width:980px;margin:auto;padding:14px}
+h2{margin:6px 0 10px;font-size:26px}h3{margin:18px 0 6px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--l);border-radius:8px;background:var(--c);margin:4px 0}
+button{border:0;border-radius:8px;padding:10px 14px;background:var(--l);cursor:pointer;color:var(--t)}
+button.p{background:var(--ac);color:#241a00;font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+a{color:var(--ink)}@media(prefers-color-scheme:dark){a{color:var(--ac)}}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:6px}.bar input:first-child{grid-column:1/-1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:10px;overflow:hidden}
+.im{aspect-ratio:1;background:var(--l);display:grid;place-items:center;font-size:42px}
+.im img{width:100%;height:100%;object-fit:cover}
+.b{padding:9px 10px 11px}.pr{font-weight:800;color:var(--ink)}@media(prefers-color-scheme:dark){.pr{color:var(--ac)}}
+.m{color:var(--m);font-size:14px}
+.box{background:var(--c);border:1px solid var(--l);border-radius:10px;padding:12px;margin:10px 0}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--l);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>.g{flex:1}
+dialog{border:0;border-radius:12px;max-width:520px;width:92%;background:var(--c);color:var(--t);padding:16px}
+dialog::backdrop{background:#0009}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:90%;z-index:20}
+</style>
+</head>
+<body>
+<header><div class="logo">DJASSA<span>STYLE</span></div><nav id="nav"></nav></header>
+<main id="app"></main>
+<dialog id="d"></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb=supabase.createClient('https://zcnxepjkgioowfguldhc.supabase.co','sb_publishable_3zQxiqZmjcv4HHYsT6jw-A_-5kcbRx1');
+const $=s=>document.querySelector(s),A=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const F=n=>Number(n).toLocaleString('fr-FR')+' FCFA';
+const wa=n=>{let d=(n||'').replace(/\D/g,'');if(d.length==10)d='225'+d;return'https://wa.me/'+d};
+const val=id=>$('#'+id).value.trim();
+const ST={en_attente:'En attente',confirmee:'Confirmée',refusee:'Refusée',terminee:'Terminée',annulee:'Annulée',validee:'Validée',suspendue:'Suspendue'};
+let U=null,P=null,B=null,cart=[],cats=[],PL=[],REC=false;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4000)}
+function nav(){const r=P?.role;$('#nav').innerHTML=`<button onclick="go('cat')">Catalogue</button><button onclick="go('panier')">Panier (${cart.reduce((s,l)=>s+l.qte,0)})</button>`+(!U?`<button class="p" onclick="go('auth')">Connexion</button>`:(r=='client'?`<button onclick="go('mes')">Mes commandes</button>`:'')+(r=='commercant'?`<button onclick="go('shop')">Ma boutique</button>`:'')+(r=='admin'?`<button onclick="go('admin')">Administration</button>`:'')+`<button onclick="out()">Déconnexion</button>`)}
+async function who(u){U=u||null;P=null;B=null;if(U)P=(await sb.from('profiles').select('*').eq('id',U.id).single()).data;nav()}
+async function out(){await sb.auth.signOut();cart=[];await who(null);go('cat')}
+function go(v){({cat:vcat,panier:vpanier,auth:vauth,mes:vmes,shop:vshop,admin:vadmin})[v]()}
+async function init(){sb.auth.onAuthStateChange(ev=>{if(ev=='PASSWORD_RECOVERY'){REC=true;setTimeout(vreset,0)}});const{data:{session}}=await sb.auth.getSession();await who(session?.user);cats=(await sb.from('categories').select('*').order('nom')).data||[];if(!REC)go('cat')}
+
+/* ---------- Catalogue ---------- */
+function vcat(){A.innerHTML=`<h2>Toutes les boutiques, un seul catalogue</h2><div class="bar"><input id="q" placeholder="Chercher un vêtement"><select id="c"><option value="">Toutes les catégories</option>${cats.map(c=>`<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select><input id="pm" type="number" placeholder="Prix max (FCFA)"><input id="t" placeholder="Taille (M, 42…)"><input id="co" placeholder="Couleur"></div><button class="p" style="margin-top:6px" onclick="lst()">Filtrer</button><div id="g" class="grid"></div>`;lst()}
+async function lst(){
+let q=sb.from('produits').select('*,boutiques(nom,commune,adresse,telephone,whatsapp),variantes(*),images_produit(chemin,ordre)').eq('actif',true).order('id',{ascending:false});
+if(val('q'))q=q.ilike('nom','%'+val('q').replace(/[%,]/g,' ')+'%');
+if(val('c'))q=q.eq('categorie_id',val('c'));if(val('pm'))q=q.lte('prix',+val('pm'));
+const{data,error}=await q;if(error)return toast(error.message);
+const t=val('t').toLowerCase(),co=val('co').toLowerCase();
+PL=(data||[]).filter(p=>!(t||co)||p.variantes.some(x=>x.stock>0&&(!t||x.taille.toLowerCase()==t)&&(!co||x.couleur.toLowerCase().includes(co))));
+$('#g').innerHTML=PL.map((p,i)=>{const im=[...p.images_produit].sort((a,b)=>a.ordre-b.ordre)[0];return`<div class="card"><div class="im">${im?`<img src="${esc(im.chemin)}" alt="" loading="lazy">`:'👗'}</div><div class="b"><b>${esc(p.nom)}</b><div class="pr">${F(p.prix)}</div><div class="m">${esc(p.boutiques.nom)}, ${esc(p.boutiques.commune)}</div><button class="p" style="margin-top:8px;width:100%" onclick="see(${i})">Voir l'article</button></div></div>`}).join('')||'<p class="m">Aucun article ne correspond. Essayez moins de filtres.</p>'}
+function see(i){const p=PL[i],b=p.boutiques,vs=p.variantes.filter(v=>v.stock>0);
+$('#d').innerHTML=`<h3 style="margin-top:0">${esc(p.nom)}</h3><div class="pr">${F(p.prix)}</div><p>${esc(p.description||'')}</p><p class="m">${esc(b.nom)} : ${esc(b.adresse)}, ${esc(b.commune)}</p><div class="row"><a href="tel:${esc(b.telephone)}">Appeler</a><a target="_blank" rel="noopener" href="${wa(b.whatsapp||b.telephone)}">WhatsApp</a></div>`+(vs.length?`<select id="vs">${vs.map(v=>`<option value="${v.id}">${esc(v.taille)}, ${esc(v.couleur)} (${v.stock} en stock)</option>`).join('')}</select><input id="qt" type="number" min="1" value="1"><div class="row"><button class="p" onclick="add(${i})">Ajouter au panier</button><button onclick="$('#d').close()">Fermer</button></div>`:`<p>Article en rupture de stock.</p><button onclick="$('#d').close()">Fermer</button>`);$('#d').showModal()}
+function add(i){const p=PL[i],v=p.variantes.find(x=>x.id==val('vs')),q=+val('qt');
+if(!(q>0))return toast('Indiquez une quantité valide.');
+if(cart.length&&cart[0].bid!=p.boutique_id)return toast('Un panier = une boutique. Videz le panier pour commander ailleurs.');
+const l=cart.find(x=>x.vid==v.id),tot=(l?l.qte:0)+q;
+if(tot>v.stock)return toast('Stock insuffisant : '+v.stock+' disponible(s).');
+if(l)l.qte=tot;else cart.push({vid:v.id,bid:p.boutique_id,bn:p.boutiques.nom,nom:p.nom,taille:v.taille,couleur:v.couleur,prix:p.prix,qte:q});
+$('#d').close();nav();toast('Ajouté au panier.')}
+
+/* ---------- Panier et commande ---------- */
+function vpanier(){const tot=cart.reduce((s,l)=>s+l.prix*l.qte,0);
+A.innerHTML=`<h2>Panier</h2>`+(cart.length?`<p class="m">Boutique : ${esc(cart[0].bn)}</p>`+cart.map((l,i)=>`<div class="box row"><div class="g"><b>${esc(l.nom)}</b><div class="m">${esc(l.taille)}, ${esc(l.couleur)} × ${l.qte}</div></div><div class="pr">${F(l.prix*l.qte)}</div><button onclick="cart.splice(${i},1);nav();vpanier()">Retirer</button></div>`).join('')+`<h3>Total : ${F(tot)}</h3><select id="mo" onchange="$('#ad').style.display=this.value=='livraison_commercant'?'block':'none'"><option value="retrait_boutique">Je retire en boutique</option><option value="livraison_commercant">Le commerçant me livre</option></select><input id="ad" placeholder="Adresse de livraison" style="display:none"><input id="no" placeholder="Message au commerçant (facultatif)"><button class="p" onclick="order()">Envoyer la commande</button><p class="m">Vous payez directement le commerçant. Le prix et le stock sont vérifiés par le serveur.</p>`:'<p class="m">Votre panier est vide. Parcourez le catalogue pour ajouter un article.</p>')}
+async function order(){if(!U||P?.role!='client'){toast('Connectez-vous avec un compte client pour commander.');return go('auth')}
+const{error}=await sb.rpc('passer_commande',{p_lignes:cart.map(l=>({variante_id:l.vid,quantite:l.qte})),p_mode:val('mo'),p_adresse:val('ad')||null,p_note:val('no')||null});
+if(error)return toast(error.message);cart=[];nav();toast('Commande envoyée au commerçant.');go('mes')}
+
+/* ---------- Compte ---------- */
+function vauth(reg){A.innerHTML=`<h2>${reg?'Créer un compte':'Connexion'}</h2><div class="box">`+(reg?`<input id="n" placeholder="Nom"><input id="pn" placeholder="Prénom"><input id="tl" type="tel" placeholder="Téléphone (sert aussi à vous connecter)"><select id="ro"><option value="client">Je suis client</option><option value="commercant">Je suis commerçant</option></select>`:'')+`<input id="em" type="${reg?'email':'text'}" autocomplete="username" placeholder="${reg?'E-mail':'E-mail ou numéro de téléphone'}"><input id="pw" type="password" placeholder="Mot de passe (8 caractères minimum)"><div class="row"><button class="p" onclick="${reg?'sign()':'login()'}">${reg?"Créer mon compte":"Se connecter"}</button><button onclick="vauth(${!reg})">${reg?"J'ai déjà un compte":"Créer un compte"}</button></div>${reg?'':`<p><a href="#" onclick="vforgot();return false">Mot de passe oublié ?</a></p>`}</div>`}
+async function after(u){await who(u);go(P?.role=='admin'?'admin':P?.role=='commercant'?'shop':'cat')}
+async function login(){let id=val('em');if(!id||!$('#pw').value)return toast('Entrez votre e-mail ou téléphone, et votre mot de passe.');
+if(!id.includes('@')){const{data:e}=await sb.rpc('email_pour_connexion',{p_tel:id});if(!e)return toast('Aucun compte avec ce numéro.');id=e}
+const{data,error}=await sb.auth.signInWithPassword({email:id,password:$('#pw').value});
+if(error)return toast(error.message=='Invalid login credentials'?'Identifiant ou mot de passe incorrect.':error.message);after(data.user)}
+async function sign(){const tl=val('tl');if(tl.replace(/\D/g,'').length<8)return toast('Entrez un numéro de téléphone valide.');
+const{data:dup}=await sb.rpc('email_pour_connexion',{p_tel:tl});if(dup)return toast('Ce numéro est déjà utilisé. Connectez-vous ou choisissez un autre numéro.');
+const{data,error}=await sb.auth.signUp({email:val('em'),password:$('#pw').value,options:{data:{nom:val('n'),prenom:val('pn'),telephone:tl,role:val('ro')}}});
+if(error)return toast(error.message);if(!data.session)return toast('Compte créé. Confirmez votre adresse e-mail, puis connectez-vous.');after(data.user)}
+function vforgot(){A.innerHTML=`<h2>Mot de passe oublié</h2><div class="box"><p class="m">Entrez l'e-mail ou le numéro de téléphone de votre compte. Nous envoyons un lien à l'adresse e-mail du compte pour choisir un nouveau mot de passe.</p><input id="fe" placeholder="E-mail ou numéro de téléphone"><div class="row"><button class="p" onclick="sendReset()">Envoyer le lien</button><button onclick="vauth()">Retour</button></div></div>`}
+async function sendReset(){let e=val('fe');if(!e)return toast('Entrez votre e-mail ou votre numéro.');
+if(!e.includes('@')){const{data}=await sb.rpc('email_pour_connexion',{p_tel:e});e=data||''}
+if(e){const{error}=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});if(error)return toast(error.message)}
+toast("Si ce compte existe, un lien vient d'être envoyé par e-mail. Pensez aux courriers indésirables.")}
+function vreset(){A.innerHTML=`<h2>Nouveau mot de passe</h2><div class="box"><input id="n1" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (8 caractères minimum)"><input id="n2" type="password" autocomplete="new-password" placeholder="Répétez le mot de passe"><button class="p" onclick="saveReset()">Enregistrer le mot de passe</button></div>`}
+async function saveReset(){const a=$('#n1').value;if(a.length<8)return toast('8 caractères minimum.');if(a!=$('#n2').value)return toast('Les deux mots de passe sont différents.');
+const{data,error}=await sb.auth.updateUser({password:a});if(error)return toast(error.message);REC=false;history.replaceState(null,'',location.pathname);toast('Mot de passe modifié. Vous êtes connecté.');after(data.user)}
+async function vmes(){A.innerHTML='<h2>Mes commandes</h2><div id="l"></div>';
+const{data}=await sb.from('commandes').select('*,boutiques(nom,telephone,whatsapp),lignes_commande(*)').order('id',{ascending:false});
+$('#l').innerHTML=(data||[]).map(c=>`<div class="box"><div class="row"><b class="g">Commande ${c.id} : ${esc(c.boutiques.nom)}</b><span class="tag">${ST[c.statut]}</span></div>${c.lignes_commande.map(l=>`<div class="m">${l.quantite} × ${esc(l.produit_nom)} (${esc(l.taille)}, ${esc(l.couleur)})</div>`).join('')}<b>${F(c.montant_total)}</b><div class="row"><a href="tel:${esc(c.boutiques.telephone)}">Appeler</a><a target="_blank" rel="noopener" href="${wa(c.boutiques.whatsapp||c.boutiques.telephone)}">WhatsApp</a>${c.statut=='en_attente'?`<button onclick="cancel(${c.id})">Annuler la commande</button>`:''}</div></div>`).join('')||'<p class="m">Aucune commande pour le moment.</p>'}
+async function cancel(id){const{error}=await sb.rpc('annuler_commande',{p_commande:id});toast(error?error.message:'Commande annulée.');vmes()}
+
+/* ---------- Espace commerçant ---------- */
+async function vshop(){A.innerHTML='<h2>Ma boutique</h2><div id="s"></div>';
+B=(await sb.from('boutiques').select('*').eq('commercant_id',U.id).maybeSingle()).data;
+if(!B)return $('#s').innerHTML=`<div class="box"><p class="m">Créez votre boutique. Elle sera visible après validation par l'administrateur.</p><input id="bn" placeholder="Nom de la boutique"><input id="ba" placeholder="Adresse"><input id="bc" placeholder="Commune (ex : Abobo)"><input id="bt" type="tel" placeholder="Téléphone"><input id="bw" type="tel" placeholder="WhatsApp (facultatif)"><textarea id="bd" placeholder="Description"></textarea><button class="p" onclick="mkShop()">Créer ma boutique</button></div>`;
+const h=`<div class="box"><b>${esc(B.nom)}</b> <span class="tag">${ST[B.statut]}</span><div class="m">${esc(B.adresse)}, ${esc(B.commune)}</div></div>`;
+if(B.statut!='validee')return $('#s').innerHTML=h+'<p class="m">Vous pourrez publier des articles dès que la boutique sera validée.</p>';
+const[pr,cm]=await Promise.all([sb.from('produits').select('*,variantes(*)').eq('boutique_id',B.id).order('id',{ascending:false}),sb.from('commandes').select('*,profiles(nom,prenom,telephone),lignes_commande(*)').eq('boutique_id',B.id).order('id',{ascending:false})]);
+$('#s').innerHTML=h+`<h3>Commandes reçues</h3>`+((cm.data||[]).map(c=>`<div class="box"><div class="row"><b class="g">Commande ${c.id} : ${esc(c.profiles?.prenom)} ${esc(c.profiles?.nom)}</b><span class="tag">${ST[c.statut]}</span></div><div class="m">${esc(c.profiles?.telephone||'')} ${c.mode_reception=='retrait_boutique'?'(retrait en boutique)':'(livraison : '+esc(c.adresse_livraison)+')'}</div>${c.note_client?`<div class="m">${esc(c.note_client)}</div>`:''}${c.lignes_commande.map(l=>`<div class="m">${l.quantite} × ${esc(l.produit_nom)} (${esc(l.taille)}, ${esc(l.couleur)})</div>`).join('')}<b>${F(c.montant_total)}</b><div class="row">${c.statut=='en_attente'?`<button class="p" onclick="stat(${c.id},'confirmee')">Confirmer</button><button onclick="stat(${c.id},'refusee')">Refuser</button>`:c.statut=='confirmee'?`<button class="p" onclick="stat(${c.id},'terminee')">Marquer terminée</button>`:''}</div></div>`).join('')||'<p class="m">Aucune commande reçue.</p>')+
+`<h3>Publier un article</h3><div class="box"><input id="pa" placeholder="Nom de l'article"><select id="pc">${cats.map(c=>`<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select><input id="px" type="number" placeholder="Prix (FCFA)"><textarea id="pd" placeholder="Description"></textarea><input id="pi" placeholder="Lien de la photo https://… (facultatif)"><textarea id="pv" rows="4" placeholder="Une variante par ligne : taille,couleur,stock&#10;M,Noir,10&#10;L,Blanc,5"></textarea><button class="p" onclick="addP()">Publier l'article</button></div><h3>Mes articles</h3>`+((pr.data||[]).map(p=>`<div class="box row"><div class="g"><b>${esc(p.nom)}</b> <span class="pr">${F(p.prix)}</span><div class="m">${p.variantes.map(v=>esc(v.taille)+'/'+esc(v.couleur)+' : '+v.stock).join(', ')}</div></div><button onclick="tog(${p.id},${!p.actif})">${p.actif?'Masquer':'Afficher'}</button></div>`).join('')||'<p class="m">Aucun article publié.</p>')}
+async function mkShop(){const{error}=await sb.from('boutiques').insert({commercant_id:U.id,nom:val('bn'),adresse:val('ba'),commune:val('bc'),telephone:val('bt'),whatsapp:val('bw')||null,description:val('bd')||null});if(error)return toast(error.message);toast('Boutique créée. Elle attend la validation.');vshop()}
+async function addP(){const L=$('#pv').value.split('\n').map(s=>s.split(',').map(x=>x.trim())).filter(a=>a.length==3&&a[0]&&a[1]);
+if(!val('pa')||!val('px')||!L.length)return toast('Renseignez le nom, le prix et au moins une variante (taille,couleur,stock).');
+const{data:p,error}=await sb.from('produits').insert({boutique_id:B.id,categorie_id:+val('pc'),nom:val('pa'),description:val('pd')||null,prix:+val('px')}).select().single();if(error)return toast(error.message);
+const r=await sb.from('variantes').insert(L.map(a=>({produit_id:p.id,taille:a[0],couleur:a[1],stock:+a[2]||0})));if(r.error)return toast(r.error.message);
+if(val('pi'))await sb.from('images_produit').insert({produit_id:p.id,chemin:val('pi')});toast('Article publié.');vshop()}
+async function tog(id,a){const{error}=await sb.from('produits').update({actif:a}).eq('id',id);if(error)toast(error.message);vshop()}
+async function stat(id,s){const{error}=await sb.rpc('changer_statut_commande',{p_commande:id,p_statut:s});toast(error?error.message:'Commande mise à jour.');vshop()}
+
+/* ---------- Administration ---------- */
+async function vadmin(){A.innerHTML='<h2>Administration</h2><div id="ad2"></div>';
+const cnt=async t=>(await sb.from(t).select('*',{count:'exact',head:true})).count;
+const[u,p,c]=await Promise.all([cnt('profiles'),cnt('produits'),cnt('commandes')]);
+const{data}=await sb.from('boutiques').select('*,profiles(nom,prenom)').order('statut').order('id',{ascending:false});
+$('#ad2').innerHTML=`<div class="box row"><span class="tag">${u} utilisateurs</span><span class="tag">${p} articles</span><span class="tag">${c} commandes</span></div><h3>Boutiques</h3>`+((data||[]).map(b=>`<div class="box"><div class="row"><b class="g">${esc(b.nom)}</b><span class="tag">${ST[b.statut]}</span></div><div class="m">${esc(b.commune)}, ${esc(b.profiles?.prenom)} ${esc(b.profiles?.nom)}, ${esc(b.telephone)}</div><div class="row">${['validee','refusee','suspendue'].filter(s=>s!=b.statut).map(s=>`<button ${s=='validee'?'class="p"':''} onclick="bst(${b.id},'${s}')">${{validee:'Valider',refusee:'Refuser',suspendue:'Suspendre'}[s]}</button>`).join('')}</div></div>`).join('')||'<p class="m">Aucune boutique inscrite.</p>')}
+async function bst(id,s){const{error}=await sb.from('boutiques').update({statut:s}).eq('id',id);toast(error?error.message:'Statut mis à jour.');vadmin()}
+init();
+</script>
+</body>
+</html>
